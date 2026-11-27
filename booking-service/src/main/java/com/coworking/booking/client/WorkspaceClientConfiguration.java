@@ -32,8 +32,8 @@ public class WorkspaceClientConfiguration {
                 .build();
     }
 
-    @Bean
-    WorkspaceLookupPort workspaceLookupPort(
+    @Bean("rawWorkspaceLookupPort")
+    WorkspaceLookupPort rawWorkspaceLookupPort(
             WorkspaceHttpRequestExecutor httpRequests,
             ObjectProvider<ManagedChannel> grpcChannel,
             @Value("${services.workspace.client-type:http}") String clientType,

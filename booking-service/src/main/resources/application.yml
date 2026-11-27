@@ -77,7 +77,36 @@ services:
       target: ${WORKSPACE_GRPC_TARGET:localhost:9090}
       deadline: ${WORKSPACE_GRPC_DEADLINE:2s}
 
+resilience4j:
+  retry:
+    instances:
+      workspaceLookup:
+        max-attempts: ${WORKSPACE_RETRY_MAX_ATTEMPTS:3}
+        wait-duration: ${WORKSPACE_RETRY_WAIT_DURATION:200ms}
+        retry-exceptions:
+          - com.coworking.booking.WorkspaceServiceUnavailableException
+        ignore-exceptions:
+          - com.coworking.booking.WorkspaceNotFoundException
+  circuitbreaker:
+    instances:
+      workspaceLookup:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: ${WORKSPACE_CIRCUIT_WINDOW_SIZE:5}
+        minimum-number-of-calls: ${WORKSPACE_CIRCUIT_MINIMUM_CALLS:3}
+        failure-rate-threshold: ${WORKSPACE_CIRCUIT_FAILURE_RATE_THRESHOLD:50}
+        wait-duration-in-open-state: ${WORKSPACE_CIRCUIT_OPEN_WAIT:10s}
+        permitted-number-of-calls-in-half-open-state: ${WORKSPACE_CIRCUIT_HALF_OPEN_PROBES:2}
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - com.coworking.booking.WorkspaceServiceUnavailableException
+        ignore-exceptions:
+          - com.coworking.booking.WorkspaceNotFoundException
+
 booking:
+  scheduling:
+    audit-delay: ${BOOKING_AUDIT_DELAY:PT30S}
+    audit-lock-at-most-for: ${BOOKING_AUDIT_LOCK_AT_MOST_FOR:PT1M}
+    audit-lock-at-least-for: ${BOOKING_AUDIT_LOCK_AT_LEAST_FOR:PT10S}
   async:
     core-pool-size: 4
     max-pool-size: 4

@@ -1,9 +1,11 @@
 package com.coworking.booking.client.http;
 
 import com.coworking.booking.WorkspaceNotFoundException;
+import com.coworking.booking.WorkspaceRequestFailedException;
 import com.coworking.booking.WorkspaceServiceUnavailableException;
 import com.coworking.common.dto.WorkspaceDto;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -46,12 +48,31 @@ public class WorkspaceHttpRequestExecutor {
         try {
             return request.get();
         } catch (RestClientResponseException exception) {
-            if (exception.getStatusCode().value() == 404) {
+            int status = exception.getStatusCode().value();
+            if (status == 404) {
                 throw new WorkspaceNotFoundException(resource + " not found", exception);
             }
+            if (isTransientStatus(status)) {
+                throw new WorkspaceServiceUnavailableException("Workspace service is unavailable", exception);
+            }
+            throw new WorkspaceRequestFailedException(
+                    "Workspace service rejected the request with HTTP " + status,
+                    exception
+            );
+        } catch (ResourceAccessException exception) {
             throw new WorkspaceServiceUnavailableException("Workspace service is unavailable", exception);
         } catch (RestClientException exception) {
-            throw new WorkspaceServiceUnavailableException("Workspace service is unavailable", exception);
+            throw new WorkspaceRequestFailedException("Workspace response could not be processed", exception);
         }
+    }
+
+    private boolean isTransientStatus(int status) {
+        return status == 408
+                || status == 425
+                || status == 429
+                || status == 500
+                || status == 502
+                || status == 503
+                || status == 504;
     }
 }

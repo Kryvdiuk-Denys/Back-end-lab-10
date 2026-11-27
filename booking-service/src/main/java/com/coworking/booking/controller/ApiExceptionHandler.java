@@ -3,7 +3,10 @@ package com.coworking.booking.controller;
 import com.coworking.booking.ResourceNotFoundException;
 import com.coworking.booking.WorkspaceNotFoundException;
 import com.coworking.booking.WorkspaceServiceUnavailableException;
+import com.coworking.booking.WorkspaceCircuitOpenException;
+import com.coworking.booking.WorkspaceRequestFailedException;
 import com.coworking.booking.async.AsyncProcessingUnavailableException;
+import com.coworking.booking.idempotency.IdempotencyKeyConflictException;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +38,21 @@ public class ApiExceptionHandler {
     @ExceptionHandler(WorkspaceServiceUnavailableException.class)
     public ResponseEntity<Map<String, Object>> workspaceUnavailable(WorkspaceServiceUnavailableException ex) {
         return error(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+
+    @ExceptionHandler(WorkspaceCircuitOpenException.class)
+    public ResponseEntity<Map<String, Object>> workspaceCircuitOpen(WorkspaceCircuitOpenException ex) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+
+    @ExceptionHandler(WorkspaceRequestFailedException.class)
+    public ResponseEntity<Map<String, Object>> workspaceRequestFailed(WorkspaceRequestFailedException ex) {
+        return error(HttpStatus.BAD_GATEWAY, ex.getMessage());
+    }
+
+    @ExceptionHandler(IdempotencyKeyConflictException.class)
+    public ResponseEntity<Map<String, Object>> idempotencyKeyConflict(IdempotencyKeyConflictException ex) {
+        return error(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class, MethodArgumentNotValidException.class})

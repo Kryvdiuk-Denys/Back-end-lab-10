@@ -1,6 +1,7 @@
 package com.coworking.booking.client.grpc;
 
 import com.coworking.booking.WorkspaceNotFoundException;
+import com.coworking.booking.WorkspaceRequestFailedException;
 import com.coworking.booking.WorkspaceServiceUnavailableException;
 import com.coworking.booking.port.WorkspaceLookupPort;
 import com.coworking.common.dto.WorkspaceDto;
@@ -38,12 +39,18 @@ public class GrpcWorkspaceLookupAdapter implements WorkspaceLookupPort {
                     .getWorkspace(GetWorkspaceRequest.newBuilder().setId(id).build());
             return toDto(response);
         } catch (StatusRuntimeException exception) {
-            if (exception.getStatus().getCode() == Status.Code.NOT_FOUND) {
+            Status.Code code = exception.getStatus().getCode();
+            if (code == Status.Code.NOT_FOUND) {
                 throw new WorkspaceNotFoundException("Workspace " + id + " not found", exception);
             }
-            throw new WorkspaceServiceUnavailableException("Workspace service is unavailable", exception);
+            if (code == Status.Code.UNAVAILABLE
+                    || code == Status.Code.DEADLINE_EXCEEDED
+                    || code == Status.Code.RESOURCE_EXHAUSTED) {
+                throw new WorkspaceServiceUnavailableException("Workspace service is unavailable", exception);
+            }
+            throw new WorkspaceRequestFailedException("Workspace lookup failed with gRPC status " + code, exception);
         } catch (RuntimeException exception) {
-            throw new WorkspaceServiceUnavailableException("Workspace service is unavailable", exception);
+            throw new WorkspaceRequestFailedException("Workspace response could not be processed", exception);
         }
     }
 

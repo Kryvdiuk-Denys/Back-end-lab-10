@@ -334,6 +334,51 @@ Authorization: Bearer {{user_token}}
 DELETE {{app}}/api/bookings/{{booking_id}}
 Authorization: Bearer {{admin_token}}
 
+### Lab 10: same Idempotency-Key and request returns the saved booking
+POST {{app}}/api/bookings
+Authorization: Bearer {{user_token}}
+Idempotency-Key: lab10-booking-demo
+Content-Type: application/json
+
+{
+  "workspaceId": {{workspace_id}},
+  "customerName": "Lab 10 Idempotency Demo",
+  "customerEmail": "lab10.demo@example.com",
+  "startsAt": "2026-12-15T10:00:00",
+  "endsAt": "2026-12-15T11:00:00",
+  "status": "CONFIRMED"
+}
+
+> {%
+    client.test("First idempotent booking request is created", function () {
+        client.assert(response.status === 201, "Expected 201 Created");
+        client.assert(!!response.body.id, "booking id is missing");
+    });
+    client.global.set("lab10_booking_id", response.body.id);
+%}
+
+### Lab 10: replay the exact same request; the ID must match the first response
+POST {{app}}/api/bookings
+Authorization: Bearer {{user_token}}
+Idempotency-Key: lab10-booking-demo
+Content-Type: application/json
+
+{
+  "workspaceId": {{workspace_id}},
+  "customerName": "Lab 10 Idempotency Demo",
+  "customerEmail": "lab10.demo@example.com",
+  "startsAt": "2026-12-15T10:00:00",
+  "endsAt": "2026-12-15T11:00:00",
+  "status": "CONFIRMED"
+}
+
+> {%
+    client.test("Replay returns the saved booking without creating another", function () {
+        client.assert(response.status === 201, "Expected 201 Created");
+        client.assert(response.body.id == client.global.get("lab10_booking_id"), "Replay returned a different booking");
+    });
+%}
+
 > {%
     client.test("ADMIN can delete booking", function () {
         client.assert(response.status === 204, "Expected 204 No Content");

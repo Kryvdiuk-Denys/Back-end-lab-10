@@ -5,8 +5,11 @@ import com.coworking.booking.async.BookingPreparationService;
 import com.coworking.booking.dto.BookingPreparationRequest;
 import com.coworking.booking.dto.BookingPreparationResult;
 import com.coworking.booking.BookingService;
+import com.coworking.booking.idempotency.IdempotentBookingService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,10 +27,16 @@ import java.util.List;
 public class BookingRestController {
 
     private final BookingService bookingService;
+    private final IdempotentBookingService idempotentBookingService;
     private final BookingPreparationService bookingPreparationService;
 
-    public BookingRestController(BookingService bookingService, BookingPreparationService bookingPreparationService) {
+    public BookingRestController(
+            BookingService bookingService,
+            IdempotentBookingService idempotentBookingService,
+            BookingPreparationService bookingPreparationService
+    ) {
         this.bookingService = bookingService;
+        this.idempotentBookingService = idempotentBookingService;
         this.bookingPreparationService = bookingPreparationService;
     }
 
@@ -48,7 +57,14 @@ public class BookingRestController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public BookingDto create(@Valid @RequestBody BookingDto dto) {
+    public BookingDto create(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            Authentication authentication,
+            @Valid @RequestBody BookingDto dto
+    ) {
+        if (idempotencyKey != null) {
+            return idempotentBookingService.create(authentication.getName(), idempotencyKey, dto);
+        }
         return bookingService.create(dto);
     }
 

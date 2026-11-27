@@ -154,6 +154,48 @@ WORKSPACE_GRPC_SERVER_ENABLED=true
 
 The same `WorkspaceLookupPort` handles either transport. Missing workspaces become HTTP 404 responses; timeouts, connection failures, and other upstream errors become HTTP 503 responses. The other workspace operations use the declarative HTTP adapter through `WorkspaceCatalogPort` and `WorkspaceManagementPort`.
 
+## Resilience, idempotency, and scheduled locks (Lab 10)
+
+### Resilient workspace lookup
+
+`BookingService` still uses `WorkspaceLookupPort`; `ResilientWorkspaceLookupDecorator` wraps the selected HTTP or gRPC adapter. Transient upstream failures are retried, then counted by a circuit breaker. A missing workspace is neither retried nor counted as a breaker failure. While the breaker is open, lookup calls return a dedicated HTTP 503 message; the breaker later enters half-open and allows the configured probes.
+
+Retry and breaker values are in `booking-service/src/main/resources/application.yml`: retry attempts and delay, count window, minimum calls, failure percentage, open wait, and half-open probes. The `WORKSPACE_RETRY_*` and `WORKSPACE_CIRCUIT_*` environment variables can override them. Each retry and circuit state transition is logged.
+
+To see the behavior, keep a valid `workspace_id` and JWT from `http/coworking-booking.http`, then stop the upstream and send booking requests:
+
+```powershell
+docker compose stop workspace-service
+```
+
+The first failing booking shows retry logs and opens the breaker after enough failed attempts. A following create request is rejected by the open breaker and returns the dedicated 503 message. Use the create request in `http/coworking-booking.http` without an `Idempotency-Key` so a prior cached success cannot bypass the workspace lookup. Restart the upstream and wait for the configured open interval; a successful half-open probe closes the breaker:
+
+```powershell
+docker compose start workspace-service
+docker compose logs -f booking-service
+```
+
+### Idempotent booking creation
+
+`POST /api/bookings` accepts the optional `Idempotency-Key` header. With a key, the booking result is stored with the JWT subject and request fingerprint in the booking database. The same user, key, and body replay the saved 201 response; reusing the key with a different body returns 409. A different user has a separate key scope. Requests without the header keep the existing create behavior. The result and booking are committed together, so failed requests, including 5xx responses, do not leave a saved replay result.
+
+Run the two Lab 10 requests at the end of `http/coworking-booking.http` consecutively: they use the same key and body, and the second response must contain the same booking ID as the first.
+
+### ShedLock scheduled task
+
+`BookingAuditScheduler` periodically logs the booking count. `@SchedulerLock` uses the `shedlock` table in the booking PostgreSQL database, created by Liquibase. The lock provider uses database time to coordinate service instances. The task interval and lock durations are configured under `booking.scheduling` in `application.yml`.
+
+Start a second booking-service instance with the Compose profile below. Both instances connect to the same database; only one should emit `ShedLock booking audit ran` for each interval. The replica has no host-published HTTP port, so the main instance remains available at `http://localhost:8080`.
+
+```powershell
+docker compose --profile shedlock-demo up -d --build booking-service booking-service-replica
+docker compose logs -f booking-service booking-service-replica
+```
+
+### Lab 10 dependencies
+
+The booking module adds Resilience4j for retry and circuit-breaker decorators and ShedLock with its JDBC-template provider. Liquibase creates the idempotency and lock tables in the existing booking database.
+
 Manual token request example:
 
 ```bash
@@ -192,6 +234,11 @@ Authorization: Bearer <token>
 | AC14 | `WORKSPACE_CLIENT_TYPE` selects HTTP or gRPC; unsupported values fail startup. |
 | AC15 | REST and gRPC addresses have local defaults and Compose overrides. |
 | AC16 | Both adapters translate not-found and upstream failures into domain exceptions; the API returns 404 or 503. |
+| AC17 | A `WorkspaceLookupPort` decorator applies configured Resilience4j retry and circuit-breaker behavior without exposing those types to booking business code. |
+| AC18 | Transient upstream failures retry; not-found is excluded from retries and breaker failure counts; open-circuit rejection maps to a dedicated HTTP 503 response. |
+| AC19 | Retry and breaker settings live in YAML, and retry/state-transition events are logged. |
+| AC20 | `POST /api/bookings` optionally saves and replays its response by JWT subject and idempotency key; failed requests are not cached. |
+| AC21 | A database-backed ShedLock protects the scheduled booking audit, and the Compose `shedlock-demo` profile starts a second booking-service instance. |
 
 ## Multi-module lab
 

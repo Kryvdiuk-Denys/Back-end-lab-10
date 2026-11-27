@@ -7,3 +7,7 @@ databaseChangeLog:
       file: db/changelog/003-quartz-schema.yaml
   - include:
       file: db/changelog/004-workspace-created-events.yaml
+  - include:
+      file: db/changelog/005-lab10-idempotency.yaml
+  - include:
+      file: db/changelog/006-lab10-shedlock.yaml

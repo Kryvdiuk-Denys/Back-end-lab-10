@@ -1,0 +1,45 @@
+databaseChangeLog:
+  - changeSet:
+      id: booking-005-lab10-idempotency
+      author: coworking
+      changes:
+        - createTable:
+            tableName: idempotency_request
+            columns:
+              - column:
+                  name: principal_id
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: idempotency_key
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: request_hash
+                  type: CHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: response_status
+                  type: INT
+              - column:
+                  name: response_body
+                  type: TEXT
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: idempotency_request
+            columnNames: principal_id, idempotency_key
+            constraintName: pk_idempotency_request
+        - createIndex:
+            tableName: idempotency_request
+            indexName: ix_idempotency_request_created_at
+            columns:
+              - column:
+                  name: created_at
